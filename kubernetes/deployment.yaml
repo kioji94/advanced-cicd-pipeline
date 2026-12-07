@@ -19,6 +19,10 @@ spec:
         prometheus.io/port: "3000"
         prometheus.io/path: "/health"
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
       imagePullSecrets:
         - name: jfrog-pull-secret
       containers:
@@ -27,6 +31,8 @@ spec:
           # "Deploy to EKS" stage, kubectl set image).
           image: trial123.jfrog.io/docker-local/advanced-cicd-demo-app:latest
           imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
           ports:
             - name: http
               containerPort: 3000

@@ -28,8 +28,8 @@ jobs:
         working-directory: ansible
         run: |
           cp inventory/hosts.ini.example inventory/hosts.ini
-          ansible-playbook playbooks/jenkins-master.yml --syntax-check
-          ansible-playbook playbooks/jenkins-agent.yml --syntax-check
+          ansible-playbook -i inventory/hosts.ini playbooks/jenkins-master.yml --syntax-check
+          ansible-playbook -i inventory/hosts.ini playbooks/jenkins-agent.yml --syntax-check
       - uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: app/Dockerfile

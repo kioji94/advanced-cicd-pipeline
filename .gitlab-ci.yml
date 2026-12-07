@@ -19,8 +19,8 @@ lint:
     - yamllint -c .yamllint.yml .
     - cp ansible/inventory/hosts.ini.example ansible/inventory/hosts.ini
     - cd ansible
-    - ansible-playbook playbooks/jenkins-master.yml --syntax-check
-    - ansible-playbook playbooks/jenkins-agent.yml --syntax-check
+    - ansible-playbook -i inventory/hosts.ini playbooks/jenkins-master.yml --syntax-check
+    - ansible-playbook -i inventory/hosts.ini playbooks/jenkins-agent.yml --syntax-check
 
 dockerfile-lint:
   stage: validate
