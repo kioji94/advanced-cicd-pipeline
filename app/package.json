@@ -1,0 +1,12 @@
+{
+  "name": "advanced-cicd-demo-app",
+  "version": "1.0.0",
+  "description": "Demo application built, scanned, containerized and deployed by the advanced CI/CD pipeline",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,25 @@
+# OS and editor noise
+.DS_Store
+Thumbs.db
+
+# Terraform
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/*.tfplan
+terraform/.terraform.lock.hcl
+terraform/terraform.tfvars
+terraform/crash.log
+
+# Ansible
+ansible/inventory/hosts.ini
+ansible/*.retry
+
+# Node
+node_modules/
+app/node_modules/
+
+# Secrets - never commit these
+*.pem
+*.key
+kubeconfig

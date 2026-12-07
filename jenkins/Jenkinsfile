@@ -1,0 +1,123 @@
+// Advanced CI/CD pipeline: steps 5-11 as code.
+// Required Jenkins plugins: Pipeline, Git, GitHub Integration, SonarQube Scanner,
+// Docker Pipeline, Credentials Binding, Kubernetes CLI is not required (plain kubectl is used).
+//
+// Credentials to create in Jenkins first (docs/05, docs/07, docs/08):
+//   github-token        - Secret text: GitHub personal access token
+//   sonarqube-token     - Secret text: SonarQube user token
+//   jfrog-registry      - Username/password: Artifactory user for the docker repo
+//
+// Global tool configuration (Manage Jenkins -> Tools):
+//   SonarQube Scanner named "sonar-scanner"
+// Manage Jenkins -> System -> SonarQube servers: name "sonarqube", URL + token.
+
+pipeline {
+    agent { label 'docker-agent' }
+
+    environment {
+        APP_DIR         = 'app'
+        K8S_DIR         = 'kubernetes'
+        AWS_REGION      = 'us-east-1'
+        EKS_CLUSTER     = 'advanced-cicd-eks'
+        JFROG_REGISTRY  = 'trial123.jfrog.io'                       // your Artifactory docker registry host
+        JFROG_REPO      = 'docker-local'                            // your docker-local repository
+        IMAGE_NAME      = 'advanced-cicd-demo-app'
+        IMAGE_TAG       = "${env.BUILD_NUMBER}"
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    triggers {
+        // Step 6: GitHub webhook hits /github-webhook/ and starts this job.
+        githubPush()
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Unit Tests') {
+            steps {
+                dir("${APP_DIR}") {
+                    sh 'node --version'
+                    sh 'npm test'
+                }
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+                dir("${APP_DIR}") {
+                    withSonarQubeEnv('sonarqube') {
+                        sh 'sonar-scanner'
+                    }
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                dir("${APP_DIR}") {
+                    sh "docker build -t ${JFROG_REGISTRY}/${JFROG_REPO}/${IMAGE_NAME}:${IMAGE_TAG} ."
+                    sh "docker tag ${JFROG_REGISTRY}/${JFROG_REPO}/${IMAGE_NAME}:${IMAGE_TAG} ${JFROG_REGISTRY}/${JFROG_REPO}/${IMAGE_NAME}:latest"
+                }
+            }
+        }
+
+        stage('Push to JFrog') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'jfrog-registry',
+                                                  usernameVariable: 'JFROG_USER',
+                                                  passwordVariable: 'JFROG_PASS')]) {
+                    sh 'echo "$JFROG_PASS" | docker login ${JFROG_REGISTRY} -u "$JFROG_USER" --password-stdin'
+                    sh "docker push ${JFROG_REGISTRY}/${JFROG_REPO}/${IMAGE_NAME}:${IMAGE_TAG}"
+                    sh "docker push ${JFROG_REGISTRY}/${JFROG_REPO}/${IMAGE_NAME}:latest"
+                    sh "docker logout ${JFROG_REGISTRY}"
+                }
+            }
+        }
+
+        stage('Deploy to EKS') {
+            steps {
+                sh "aws eks update-kubeconfig --region ${AWS_REGION} --name ${EKS_CLUSTER}"
+                sh "kubectl apply -f ${K8S_DIR}/namespace.yaml"
+                sh "kubectl -n demo-app apply -f ${K8S_DIR}/deployment.yaml -f ${K8S_DIR}/service.yaml"
+                sh "kubectl -n demo-app set image deployment/demo-app demo-app=${JFROG_REGISTRY}/${JFROG_REPO}/${IMAGE_NAME}:${IMAGE_TAG}"
+                sh "kubectl -n demo-app rollout status deployment/demo-app --timeout=180s"
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                sh 'kubectl -n demo-app get pods -o wide'
+                sh 'kubectl -n demo-app get svc demo-app'
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Deployed ${IMAGE_NAME}:${IMAGE_TAG} to ${EKS_CLUSTER}"
+        }
+        failure {
+            echo 'Pipeline failed. Check the stage logs above.'
+        }
+        always {
+            sh 'docker image prune -f || true'
+        }
+    }
+}

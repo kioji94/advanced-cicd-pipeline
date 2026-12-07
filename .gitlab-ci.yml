@@ -1,0 +1,38 @@
+stages:
+  - validate
+
+terraform:
+  stage: validate
+  image:
+    name: hashicorp/terraform:1.9.8
+    entrypoint: [""]
+  script:
+    - terraform -chdir=terraform fmt -check -recursive
+    - terraform -chdir=terraform init -backend=false
+    - terraform -chdir=terraform validate
+
+lint:
+  stage: validate
+  image: python:3.12-slim
+  script:
+    - pip install yamllint ansible-core
+    - yamllint -c .yamllint.yml .
+    - cp ansible/inventory/hosts.ini.example ansible/inventory/hosts.ini
+    - cd ansible
+    - ansible-playbook playbooks/jenkins-master.yml --syntax-check
+    - ansible-playbook playbooks/jenkins-agent.yml --syntax-check
+
+dockerfile-lint:
+  stage: validate
+  image:
+    name: hadolint/hadolint:latest-debian
+    entrypoint: [""]
+  script:
+    - hadolint app/Dockerfile
+
+app-tests:
+  stage: validate
+  image: node:20-alpine
+  script:
+    - cd app
+    - npm test
